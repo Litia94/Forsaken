@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Forsaken Web</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* --------------------
+     基本レイアウト
+---------------------*/
+body {
+    margin: 0;
+    background: #0a0a0a;
+    font-family: Arial, sans-serif;
+    color: white;
+    overflow: hidden;
+}
+
+/* 中央配置ユーティリティ */
+.center {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+/* フェード演出 */
+.fade-in {
+    animation: fadeIn 0.6s ease forwards;
+}
+@keyframes fadeIn {
+    from {opacity: 0;}
+    to   {opacity: 1;}
+}
+
+/* --------------------
+     ログイン画面
+---------------------*/
+#loginScreen {
+    width: 100vw;
+    height: 100vh;
+    background: #111;
+    flex-direction: column;
+}
+
+#playerNameInput {
+    width: 70%;
+    padding: 12px;
+    margin-top: 20px;
+    font-size: 20px;
+}
+
+/* --------------------
+     ロビー
+---------------------*/
+#lobbyScreen {
+    display: none;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    background: url('img/lobby_bg.jpg') center/cover no-repeat;
+    padding: 10px;
+}
+
+.lobby-title {
+    font-size: 30px;
+    font-weight: bold;
+    margin: 15px 0;
+}
+
+/* キャラ選択 */
+.char-select-panel {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 15px;
+}
+
+.char-grid {
+    width: 45%;
+    background: rgba(0,0,0,0.55);
+    padding: 10px;
+    border-radius: 12px;
+}
+
+.char-grid h2 {
+    font-size: 22px;
+    margin: 5px 0;
+}
+
+.char-item {
+    padding: 10px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 8px;
+    margin: 6px 0;
+}
+.char-item.selected {
+    border: 2px solid #00eaff;
+    background: rgba(0,255,255,0.15);
+}
+
+/* スタートボタン */
+#startMatchBtn {
+    margin-top: auto;
+    padding: 12px 30px;
+    font-size: 22px;
+    background: #00aaff;
+    border-radius: 10px;
+    width: 90%;
+}
+
+/* --------------------
+     Killer登場演出
+---------------------*/
+#killerIntro {
+    display: none;
+    position: absolute;
+    top:0; left:0;
+    width:100vw; height:100vh;
+    background: black;
+    flex-direction: column;
+}
+
+.killer-name-big {
+    font-size: 30px;
+    margin-top: 40px;
+}
+.killer-name-small {
+    font-size: 18px;
+    margin-top: 10px;
+    opacity: 0.6;
+}
+
+/* --------------------
+     ゲームプレイ画面
+---------------------*/
+#gameScreen {
+    display: none;
+    position: absolute;
+    top:0; left:0;
+    width:100vw; height:100vh;
+    background: #000;
+}
+
+/* スキルUI */
+#skillBar {
+    position: absolute;
+    bottom: 10px;
+    width: 100%;
+    display: flex;
+    justify-content: space-around;
+}
+
+.skill-btn {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.1);
+    border: 2px solid rgba(255,255,255,0.2);
+}
+
+.skill-btn.cooldown {
+    opacity: 0.4;
+}
+
+/* エフェクト演出 */
+#effectLayer {
+    pointer-events: none;
+    position: absolute;
+    top:0; left:0;
+    width:100%; height:100%;
+}
+
+.effect-pulse {
+    animation: pulseEff 0.3s ease;
+}
+@keyframes pulseEff {
+    0%   {background: rgba(255,0,0,0.4);}
+    100% {background: rgba(255,0,0,0);}
+}
+</style>
+</head>
+
+<body>
+
+<!-- ======================
+       1. ログイン
+======================= -->
+<div id="loginScreen" class="center fade-in">
+    <div>
+        <h1>Forsaken Web</h1>
+        <p>名前を入力してください</p>
+        <input id="playerNameInput" placeholder="player1234">
+        <button onclick="enterLobby()" style="margin-top:10px;font-size:20px;">確定</button>
+    </div>
+</div>
+
+<!-- ======================
+       2. ロビー画面
+======================= -->
+<div id="lobbyScreen" class="center fade-in">
+    <div class="lobby-title">ロビー</div>
+
+    <div class="char-select-panel">
+        
+        <!-- Killer -->
+        <div class="char-grid" id="killerList">
+            <h2>Killer</h2>
+        </div>
+
+        <!-- Survivor -->
+        <div class="char-grid" id="survivorList">
+            <h2>Survivor</h2>
+        </div>
+
+    </div>
+
+    <button id="startMatchBtn" onclick="startMatch()">マッチ開始</button>
+</div>
+
+<!-- ======================
+       3. Killer登場演出
+======================= -->
+<div id="killerIntro" class="center">
+    <div>
+        <div class="killer-name-big" id="introKillerName"></div>
+        <div class="killer-name-small" id="introPlayerName"></div>
+    </div>
+</div>
+
+<!-- ======================
+       4. ゲーム画面
+======================= -->
+<div id="gameScreen">
+    <div id="effectLayer"></div>
+
+    <div id="skillBar"></div>
+</div>
+
+<script>
+/* ======================================================
+    データ定義 (キャラ / スキン / スキル)
+====================================================== */
+let playerName = "";
+let selectedKiller = null;
+let selectedSurvivor = null;
+
+/* Killerキャラ */
+const Killers = [
+    { id:"Jason", pt:0,        skins:["Delirious"], skills:["Stalk","Rush","BreakDoor"] },
+    { id:"c00lkidd", pt:900,   skins:["Mafioso","Bluedud"], skills:["Hack","GlitchDash","Virus"] },
+    { id:"1x1x1x1", pt:1231,   skins:["Betrayal","Cold"], skills:["Corruption","DarkStep","MindCrash"] },
+    { id:"Noli", pt:2380,      skins:["You are an idiot!"], skills:["LaughShock","VirusPulse","ErrorBlade","Overload"] }
+];
+
+/* Survivorキャラ */
+const Survivors = [
+    { id:"Noob", pt:0, skins:["The Analyze"], skills:["Sprint","Hide","Calm","FastRepair"] },
+    { id:"chance", pt:500, skins:[], skills:["LuckyStart","SilentStep","EscapeBoost"] },
+];
+
+/* ======================================================
+      ロビー描画
+====================================================== */
+function enterLobby(){
+    playerName = document.getElementById("playerNameInput").value || "player000";
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("lobbyScreen").style.display = "flex";
+    renderCharacterLists();
+}
+
+/* キャラリスト生成 */
+function renderCharacterLists(){
+    const killerList = document.getElementById("killerList");
+    const survivorList = document.getElementById("survivorList");
+
+    Killers.forEach(k=>{
+        const div = document.createElement("div");
+        div.className = "char-item";
+        div.innerHTML = k.id + " (PT:" + k.pt + ")";
+        div.onclick = ()=>selectKiller(div, k);
+        killerList.appendChild(div);
+    });
+
+    Survivors.forEach(s=>{
+        const div = document.createElement("div");
+        div.className = "char-item";
+        div.innerHTML = s.id + " (PT:" + s.pt + ")";
+        div.onclick = ()=>selectSurvivor(div, s);
+        survivorList.appendChild(div);
+    });
+}
+
+function selectKiller(elem, char){
+    [...document.querySelectorAll("#killerList .char-item")]
+        .forEach(e=>e.classList.remove("selected"));
+    elem.classList.add("selected");
+    selectedKiller = char;
+}
+
+function selectSurvivor(elem, char){
+    [...document.querySelectorAll("#survivorList .char-item")]
+        .forEach(e=>e.classList.remove("selected"));
+    elem.classList.add("selected");
+    selectedSurvivor = char;
+}
+
+/* ======================================================
+      マッチ開始 → Killer演出
+====================================================== */
+function startMatch(){
+    document.getElementById("lobbyScreen").style.display = "none";
+    document.getElementById("killerIntro").style.display = "flex";
+
+    const k = selectedKiller || Killers[0];
+    document.getElementById("introKillerName").innerText =
+        "The round killer is...\n" + k.id;
+
+    document.getElementById("introPlayerName").innerText =
+        "(player : " + playerName + ")";
+
+    setTimeout(()=>startGame(k), 3000);
+}
+
+/* ======================================================
+        4. ゲーム開始
+====================================================== */
+function startGame(killer){
+    document.getElementById("killerIntro").style.display = "none";
+    document.getElementById("gameScreen").style.display = "block";
+    buildSkillUI(killer.skills);
+}
+
+/* スキルUI構築 */
+function buildSkillUI(skills){
+    const bar = document.getElementById("skillBar");
+    bar.innerHTML = "";
+    skills.forEach((s, i)=>{
+        const btn = document.createElement("div");
+        btn.className = "skill-btn";
+        btn.innerText = s[0];  // 頭文字
+        btn.onclick = ()=>activateSkill(btn, s);
+        bar.appendChild(btn);
+    });
+}
+
+/* スキル発動 */
+function activateSkill(btn, skillName){
+    if(btn.classList.contains("cooldown")) return;
+
+    // エフェクト
+    const eff = document.getElementById("effectLayer");
+    eff.classList.add("effect-pulse");
+    setTimeout(()=>eff.classList.remove("effect-pulse"),300);
+
+    // クールダウン
+    btn.classList.add("cooldown");
+    setTimeout(()=>btn.classList.remove("cooldown"), 2000);
+}
+</script>
+
+</body>
+</html>
